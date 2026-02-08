@@ -1,0 +1,28 @@
+# Build results
+[Bb]in/
+[Oo]bj/
+
+# Visual Studio / Rider
+.vs/
+.idea/
+*.user
+*.suo
+*.userprefs
+
+# NuGet
+packages/
+*.nupkg
+project.lock.json
+
+# Logs and temp
+[Ll]og/
+[Tt]mp/
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+
+docs/
+
+scripts/

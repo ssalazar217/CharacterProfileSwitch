@@ -1,0 +1,14 @@
+{
+  "Author": "ssalazar217",
+  "Name": "Character Profile Switch",
+  "InternalName": "CharacterProfileSwitch",
+  "ApplicableVersion": "any",
+  "Description": "Automatically switches plugins when you log in with each character. Group characters (Name@World) and assign a list of plugins per profile. Use /cps to open settings.",
+  "RepoUrl": "https://github.com/ssalazar217/CharacterProfileSwitch",
+  "IconUrl": "https://raw.githubusercontent.com/ssalazar217/CharacterProfileSwitch/master/images/icon.png",
+  "Tags": ["plugin", "profile", "character", "switch"],
+  "Punchline": "Automatic plugin set per character.",
+  "AssemblyVersion": "0.1.0.0",
+  "Changelog": "v0.1.0.0: Initial release.",
+  "AcceptsFeedback": true
+}

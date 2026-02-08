@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <data name="PluginName" xml:space="preserve">
+    <value>Character Profile Switch</value>
+  </data>
+  <data name="Welcome_Title" xml:space="preserve">
+    <value>Bienvenue</value>
+  </data>
+  <data name="Welcome_Intro" xml:space="preserve">
+    <value>Ce personnage n'est assigné à aucun profil. Utilisez /cps pour ouvrir les paramètres et assigner des personnages à des profils avec leurs plugins.</value>
+  </data>
+  <data name="Welcome_OpenConfig" xml:space="preserve">
+    <value>Ouvrir les paramètres</value>
+  </data>
+  <data name="Config_Title" xml:space="preserve">
+    <value>Paramètres</value>
+  </data>
+  <data name="Config_Profiles" xml:space="preserve">
+    <value>Profils</value>
+  </data>
+  <data name="Config_Default" xml:space="preserve">
+    <value>Collections par défaut</value>
+  </data>
+  <data name="Config_DefaultTip" xml:space="preserve">
+    <value>Appliquées lorsque le personnage n'est dans aucun profil.</value>
+  </data>
+  <data name="Config_History" xml:space="preserve">
+    <value>Personnages vus</value>
+  </data>
+  <data name="Config_AddProfile" xml:space="preserve">
+    <value>Ajouter un profil</value>
+  </data>
+  <data name="Config_NewProfileName" xml:space="preserve">
+    <value>Nouveau profil</value>
+  </data>
+  <data name="Config_ProfileName" xml:space="preserve">
+    <value>Nom du profil</value>
+  </data>
+  <data name="Config_Characters" xml:space="preserve">
+    <value>Personnages (Nom@Monde)</value>
+  </data>
+  <data name="Config_Collections" xml:space="preserve">
+    <value>Collections</value>
+  </data>
+  <data name="Config_AddCurrent" xml:space="preserve">
+    <value>Ajouter le personnage actuel</value>
+  </data>
+  <data name="Config_Remove" xml:space="preserve">
+    <value>Retirer</value>
+  </data>
+  <data name="Config_DeleteProfile" xml:space="preserve">
+    <value>Supprimer le profil</value>
+  </data>
+  <data name="Config_CloneProfile" xml:space="preserve">
+    <value>Cloner le profil</value>
+  </data>
+  <data name="Config_EditProfile" xml:space="preserve">
+    <value>Modifier le profil</value>
+  </data>
+  <data name="AddCollection_Title" xml:space="preserve">
+    <value>Ajouter une collection</value>
+  </data>
+  <data name="AddCollection_Search" xml:space="preserve">
+    <value>Rechercher...</value>
+  </data>
+  <data name="AddCollection_Close" xml:space="preserve">
+    <value>Fermer</value>
+  </data>
+  <data name="DeleteConfirm_Title" xml:space="preserve">
+    <value>Supprimer le profil ?</value>
+  </data>
+  <data name="DeleteConfirm_Message" xml:space="preserve">
+    <value>Le profil « {0} » sera supprimé. Les personnages suivants ne seront plus assignés à ce profil :</value>
+  </data>
+  <data name="DeleteConfirm_MessageNoCharacters" xml:space="preserve">
+    <value>Supprimer le profil « {0} » ? Aucun personnage n'y est assigné.</value>
+  </data>
+  <data name="DeleteConfirm_CharactersUsing" xml:space="preserve">
+    <value>Personnages assignés à ce profil :</value>
+  </data>
+  <data name="DeleteConfirm_NoCharacters" xml:space="preserve">
+    <value>(Aucun)</value>
+  </data>
+  <data name="DeleteConfirm_Cancel" xml:space="preserve">
+    <value>Annuler</value>
+  </data>
+  <data name="DeleteConfirm_Delete" xml:space="preserve">
+    <value>Supprimer</value>
+  </data>
+  <data name="Config_AddCollection" xml:space="preserve">
+    <value>Ajouter une collection</value>
+  </data>
+  <data name="Config_NoCollections" xml:space="preserve">
+    <value>(Aucune ajoutée)</value>
+  </data>
+  <data name="Config_Plugins" xml:space="preserve">
+    <value>Plugins</value>
+  </data>
+  <data name="Config_PluginsInfo" xml:space="preserve">
+    <value>Lors de la connexion avec un personnage de ce profil, seuls les plugins listés seront chargés (les autres seront déchargés).</value>
+  </data>
+  <data name="Config_AddPlugin" xml:space="preserve">
+    <value>Ajouter un plugin</value>
+  </data>
+  <data name="AddPlugin_Title" xml:space="preserve">
+    <value>Ajouter un plugin</value>
+  </data>
+  <data name="Config_NoPlugins" xml:space="preserve">
+    <value>(Aucun assigné)</value>
+  </data>
+  <data name="Config_ApplyPlugins" xml:space="preserve">
+    <value>Appliquer</value>
+  </data>
+  <data name="Config_ApplyPluginsTip" xml:space="preserve">
+    <value>Activer ou désactiver les plugins selon l'union de tous les profils actifs (Oui) du personnage actuel.</value>
+  </data>
+  <data name="Tab_General" xml:space="preserve">
+    <value>Général</value>
+  </data>
+  <data name="Tab_History" xml:space="preserve">
+    <value>Personnages</value>
+  </data>
+  <data name="History_Empty" xml:space="preserve">
+    <value>(Aucun personnage vu pour l'instant)</value>
+  </data>
+  <data name="Loading_Applying" xml:space="preserve">
+    <value>Application des plugins...</value>
+  </data>
+  <data name="AddPlugin_Search" xml:space="preserve">
+    <value>Rechercher...</value>
+  </data>
+  <data name="AddPlugin_Close" xml:space="preserve">
+    <value>Fermer</value>
+  </data>
+  <data name="Command_HelpMessage" xml:space="preserve">
+    <value>Ouvre les paramètres de Character Profile Switch.</value>
+  </data>
+  <data name="Notification_ApplySuccess" xml:space="preserve">
+    <value>Plugins du profil « {0} » appliqués.</value>
+  </data>
+  <data name="Notification_ApplyError" xml:space="preserve">
+    <value>Impossible d'appliquer le profil « {0} ».</value>
+  </data>
+</root>

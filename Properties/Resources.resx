@@ -1,0 +1,202 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata" id="root">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace"/>
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0"/>
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string"/>
+              <xsd:attribute name="type" type="xsd:string"/>
+              <xsd:attribute name="mimetype" type="xsd:string"/>
+              <xsd:attribute ref="xml:space"/>
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string"/>
+              <xsd:attribute name="name" type="xsd:string"/>
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1"/>
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2"/>
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1"/>
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3"/>
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4"/>
+              <xsd:attribute ref="xml:space"/>
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1"/>
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required"/>
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="PluginName" xml:space="preserve">
+    <value>Character Profile Switch</value>
+  </data>
+  <data name="Welcome_Title" xml:space="preserve">
+    <value>Welcome</value>
+  </data>
+  <data name="Welcome_Intro" xml:space="preserve">
+    <value>This character is not assigned to any profile. Use /cps to open settings and assign characters to profiles with their plugins.</value>
+  </data>
+  <data name="Welcome_OpenConfig" xml:space="preserve">
+    <value>Open settings</value>
+  </data>
+  <data name="Config_Title" xml:space="preserve">
+    <value>Settings</value>
+  </data>
+  <data name="Config_Profiles" xml:space="preserve">
+    <value>Profiles</value>
+  </data>
+  <data name="Config_Default" xml:space="preserve">
+    <value>Default collections</value>
+  </data>
+  <data name="Config_DefaultTip" xml:space="preserve">
+    <value>Applied when the character is not in any profile.</value>
+  </data>
+  <data name="Config_History" xml:space="preserve">
+    <value>Characters seen</value>
+  </data>
+  <data name="Config_AddProfile" xml:space="preserve">
+    <value>Add profile</value>
+  </data>
+  <data name="Config_NewProfileName" xml:space="preserve">
+    <value>New profile</value>
+  </data>
+  <data name="Config_ProfileName" xml:space="preserve">
+    <value>Profile name</value>
+  </data>
+  <data name="Config_Characters" xml:space="preserve">
+    <value>Characters (Name@World)</value>
+  </data>
+  <data name="Config_Collections" xml:space="preserve">
+    <value>Collections</value>
+  </data>
+  <data name="Config_AddCurrent" xml:space="preserve">
+    <value>Add current character</value>
+  </data>
+  <data name="Config_Remove" xml:space="preserve">
+    <value>Remove</value>
+  </data>
+  <data name="Config_DeleteProfile" xml:space="preserve">
+    <value>Delete profile</value>
+  </data>
+  <data name="Config_CloneProfile" xml:space="preserve">
+    <value>Clone profile</value>
+  </data>
+  <data name="Config_EditProfile" xml:space="preserve">
+    <value>Edit profile</value>
+  </data>
+  <data name="AddCollection_Title" xml:space="preserve">
+    <value>Add collection</value>
+  </data>
+  <data name="AddCollection_Search" xml:space="preserve">
+    <value>Search...</value>
+  </data>
+  <data name="AddCollection_Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="DeleteConfirm_Title" xml:space="preserve">
+    <value>Delete profile?</value>
+  </data>
+  <data name="DeleteConfirm_Message" xml:space="preserve">
+    <value>The profile "{0}" will be deleted. The following characters will no longer be assigned to this profile:</value>
+  </data>
+  <data name="DeleteConfirm_MessageNoCharacters" xml:space="preserve">
+    <value>Delete the profile "{0}"? It has no characters assigned.</value>
+  </data>
+  <data name="DeleteConfirm_CharactersUsing" xml:space="preserve">
+    <value>Characters assigned to this profile:</value>
+  </data>
+  <data name="DeleteConfirm_NoCharacters" xml:space="preserve">
+    <value>(None)</value>
+  </data>
+  <data name="DeleteConfirm_Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="DeleteConfirm_Delete" xml:space="preserve">
+    <value>Delete</value>
+  </data>
+  <data name="Config_AddCollection" xml:space="preserve">
+    <value>Add collection</value>
+  </data>
+  <data name="Config_NoCollections" xml:space="preserve">
+    <value>(None added)</value>
+  </data>
+  <data name="Config_Plugins" xml:space="preserve">
+    <value>Plugins</value>
+  </data>
+  <data name="Config_PluginsInfo" xml:space="preserve">
+    <value>When logging in with a character in this profile, only the listed plugins will load (others will be unloaded).</value>
+  </data>
+  <data name="Config_AddPlugin" xml:space="preserve">
+    <value>Add plugin</value>
+  </data>
+  <data name="AddPlugin_Title" xml:space="preserve">
+    <value>Add plugin</value>
+  </data>
+  <data name="Config_NoPlugins" xml:space="preserve">
+    <value>(None assigned)</value>
+  </data>
+  <data name="Config_ApplyPlugins" xml:space="preserve">
+    <value>Apply</value>
+  </data>
+  <data name="Config_ApplyPluginsTip" xml:space="preserve">
+    <value>Enable or disable plugins according to the union of all active (On) profiles for the current character.</value>
+  </data>
+  <data name="Tab_General" xml:space="preserve">
+    <value>General</value>
+  </data>
+  <data name="Tab_History" xml:space="preserve">
+    <value>Characters</value>
+  </data>
+  <data name="History_Empty" xml:space="preserve">
+    <value>(No characters seen yet)</value>
+  </data>
+  <data name="Loading_Applying" xml:space="preserve">
+    <value>Applying plugins...</value>
+  </data>
+  <data name="AddPlugin_Search" xml:space="preserve">
+    <value>Search...</value>
+  </data>
+  <data name="AddPlugin_Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="Command_HelpMessage" xml:space="preserve">
+    <value>Opens Character Profile Switch settings.</value>
+  </data>
+  <data name="Notification_ApplySuccess" xml:space="preserve">
+    <value>Profile "{0}" plugins applied.</value>
+  </data>
+  <data name="Notification_ApplyError" xml:space="preserve">
+    <value>Could not apply profile "{0}".</value>
+  </data>
+</root>

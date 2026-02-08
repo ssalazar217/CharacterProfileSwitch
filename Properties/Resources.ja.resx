@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <data name="PluginName" xml:space="preserve">
+    <value>Character Profile Switch</value>
+  </data>
+  <data name="Welcome_Title" xml:space="preserve">
+    <value>ようこそ</value>
+  </data>
+  <data name="Welcome_Intro" xml:space="preserve">
+    <value>このキャラクターはどのプロフィールにも割り当てられていません。/cps で設定を開き、キャラクターをプロフィールとプラグインに割り当ててください。</value>
+  </data>
+  <data name="Welcome_OpenConfig" xml:space="preserve">
+    <value>設定を開く</value>
+  </data>
+  <data name="Config_Title" xml:space="preserve">
+    <value>設定</value>
+  </data>
+  <data name="Config_Profiles" xml:space="preserve">
+    <value>プロフィール</value>
+  </data>
+  <data name="Config_Default" xml:space="preserve">
+    <value>デフォルトコレクション</value>
+  </data>
+  <data name="Config_DefaultTip" xml:space="preserve">
+    <value>キャラクターがどのプロフィールにも含まれていない場合に適用されます。</value>
+  </data>
+  <data name="Config_History" xml:space="preserve">
+    <value>表示したキャラクター</value>
+  </data>
+  <data name="Config_AddProfile" xml:space="preserve">
+    <value>プロフィールを追加</value>
+  </data>
+  <data name="Config_NewProfileName" xml:space="preserve">
+    <value>新しいプロフィール</value>
+  </data>
+  <data name="Config_ProfileName" xml:space="preserve">
+    <value>プロフィール名</value>
+  </data>
+  <data name="Config_Characters" xml:space="preserve">
+    <value>キャラクター（名前@ワールド）</value>
+  </data>
+  <data name="Config_Collections" xml:space="preserve">
+    <value>コレクション</value>
+  </data>
+  <data name="Config_AddCurrent" xml:space="preserve">
+    <value>現在のキャラクターを追加</value>
+  </data>
+  <data name="Config_Remove" xml:space="preserve">
+    <value>削除</value>
+  </data>
+  <data name="Config_DeleteProfile" xml:space="preserve">
+    <value>プロフィールを削除</value>
+  </data>
+  <data name="Config_CloneProfile" xml:space="preserve">
+    <value>プロフィールを複製</value>
+  </data>
+  <data name="Config_EditProfile" xml:space="preserve">
+    <value>プロフィールを編集</value>
+  </data>
+  <data name="AddCollection_Title" xml:space="preserve">
+    <value>コレクションを追加</value>
+  </data>
+  <data name="AddCollection_Search" xml:space="preserve">
+    <value>検索...</value>
+  </data>
+  <data name="AddCollection_Close" xml:space="preserve">
+    <value>閉じる</value>
+  </data>
+  <data name="DeleteConfirm_Title" xml:space="preserve">
+    <value>プロフィールを削除しますか？</value>
+  </data>
+  <data name="DeleteConfirm_Message" xml:space="preserve">
+    <value>プロフィール「{0}」を削除します。以下のキャラクターはこのプロフィールに割り当てられなくなります：</value>
+  </data>
+  <data name="DeleteConfirm_MessageNoCharacters" xml:space="preserve">
+    <value>プロフィール「{0}」を削除しますか？割り当てられたキャラクターはいません。</value>
+  </data>
+  <data name="DeleteConfirm_CharactersUsing" xml:space="preserve">
+    <value>このプロフィールに割り当てられたキャラクター：</value>
+  </data>
+  <data name="DeleteConfirm_NoCharacters" xml:space="preserve">
+    <value>（なし）</value>
+  </data>
+  <data name="DeleteConfirm_Cancel" xml:space="preserve">
+    <value>キャンセル</value>
+  </data>
+  <data name="DeleteConfirm_Delete" xml:space="preserve">
+    <value>削除</value>
+  </data>
+  <data name="Config_AddCollection" xml:space="preserve">
+    <value>コレクションを追加</value>
+  </data>
+  <data name="Config_NoCollections" xml:space="preserve">
+    <value>（追加なし）</value>
+  </data>
+  <data name="Config_Plugins" xml:space="preserve">
+    <value>プラグイン</value>
+  </data>
+  <data name="Config_PluginsInfo" xml:space="preserve">
+    <value>このプロフィールのキャラクターでログインすると、リストされたプラグインのみが読み込まれます（その他はアンロードされます）。</value>
+  </data>
+  <data name="Config_AddPlugin" xml:space="preserve">
+    <value>プラグインを追加</value>
+  </data>
+  <data name="AddPlugin_Title" xml:space="preserve">
+    <value>プラグインを追加</value>
+  </data>
+  <data name="Config_NoPlugins" xml:space="preserve">
+    <value>（割り当てなし）</value>
+  </data>
+  <data name="Config_ApplyPlugins" xml:space="preserve">
+    <value>適用</value>
+  </data>
+  <data name="Config_ApplyPluginsTip" xml:space="preserve">
+    <value>現在のキャラクターのオン（有効）プロフィールの合併に従ってプラグインを有効または無効にします。</value>
+  </data>
+  <data name="Tab_General" xml:space="preserve">
+    <value>一般</value>
+  </data>
+  <data name="Tab_History" xml:space="preserve">
+    <value>キャラクター</value>
+  </data>
+  <data name="History_Empty" xml:space="preserve">
+    <value>（まだキャラクターを表示していません）</value>
+  </data>
+  <data name="Loading_Applying" xml:space="preserve">
+    <value>プラグインを適用しています...</value>
+  </data>
+  <data name="AddPlugin_Search" xml:space="preserve">
+    <value>検索...</value>
+  </data>
+  <data name="AddPlugin_Close" xml:space="preserve">
+    <value>閉じる</value>
+  </data>
+  <data name="Command_HelpMessage" xml:space="preserve">
+    <value>Character Profile Switch の設定を開きます。</value>
+  </data>
+  <data name="Notification_ApplySuccess" xml:space="preserve">
+    <value>プロフィール「{0}」のプラグインを適用しました。</value>
+  </data>
+  <data name="Notification_ApplyError" xml:space="preserve">
+    <value>プロフィール「{0}」を適用できませんでした。</value>
+  </data>
+</root>
