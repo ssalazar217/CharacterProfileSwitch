@@ -2,11 +2,6 @@ using CharacterProfileSwitch.Properties;
 
 namespace CharacterProfileSwitch;
 
-/// <summary>
-/// Single entry point for UI strings. Uses Resources (resx); language is resolved from the culture
-/// set at startup from Dalamud's language setting (Resources.Culture = Localization.DalamudLanguageCultureInfo).
-/// Default language is English (Resources.resx). To add more: add Resources.xx.resx (e.g. Resources.de.resx) with the same keys.
-/// </summary>
 public static class Locs
 {
     public static string PluginName => Resources.PluginName;

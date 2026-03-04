@@ -3,22 +3,13 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Microsoft.Data.Sqlite;
-using Dalamud.Plugin;
 using CharacterProfileSwitch;
 
 namespace CharacterProfileSwitch.Data;
 
-/// <summary>
-/// Persistencia en SQLite para perfiles, personajes, plugins y ajustes de ventanas.
-/// Usa una ruta compartida fija (AppData\XIVLauncher\pluginData\CharacterProfileSwitch\cps.db) para que
-/// todas las instancias de FFXIV/Dalamud (ej. 3 ventanas de juego = 3 CPS activos) lean/escriban la misma base.
-/// Configurado para uso simultáneo entre procesos: WAL + busy_timeout.
-/// </summary>
 public class CpsDatabase
 {
     private readonly string _connectionString;
-    private const int CurrentSchemaVersion = 1;
-    /// <summary>Milisegundos que SQLite espera si la base está bloqueada (varias conexiones).</summary>
     private const int BusyTimeoutMs = 15000;
 
     public CpsDatabase(string databasePath)
@@ -33,10 +24,6 @@ public class CpsDatabase
         }.ToString();
     }
 
-    /// <summary>
-    /// Aplica PRAGMAs para uso concurrente: WAL (lectores no bloquean escritores) y busy_timeout (esperar en bloqueo).
-    /// Debe llamarse tras Open() en cada conexión.
-    /// </summary>
     private static void ConfigureConnectionForConcurrentAccess(SqliteConnection conn)
     {
         using (var cmd = conn.CreateCommand())
@@ -46,70 +33,68 @@ public class CpsDatabase
         }
     }
 
-    /// <summary>
-    /// Crea las tablas si no existen.
-    /// </summary>
     public void EnsureCreated()
     {
         using var conn = new SqliteConnection(_connectionString);
         conn.Open();
         ConfigureConnectionForConcurrentAccess(conn);
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = @"
-            CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value_text TEXT, value_int INTEGER, value_real REAL);
-            CREATE TABLE IF NOT EXISTS profiles (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, is_enabled INTEGER NOT NULL DEFAULT 0);
-            CREATE TABLE IF NOT EXISTS profile_characters (profile_id INTEGER NOT NULL, character_key TEXT NOT NULL,
-                PRIMARY KEY (profile_id, character_key), FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE);
-            CREATE TABLE IF NOT EXISTS profile_plugins (profile_id INTEGER NOT NULL, plugin_internal_name TEXT NOT NULL,
-                PRIMARY KEY (profile_id, plugin_internal_name), FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE);
-            CREATE TABLE IF NOT EXISTS seen_character_keys (character_key TEXT PRIMARY KEY);
-            CREATE TABLE IF NOT EXISTS welcomed_character_keys (character_key TEXT PRIMARY KEY);
-        ";
-        cmd.ExecuteNonQuery();
+
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = @"
+                CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value_text TEXT, value_int INTEGER, value_real REAL);
+                CREATE TABLE IF NOT EXISTS profiles (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, is_enabled INTEGER NOT NULL DEFAULT 0);
+            ";
+            cmd.ExecuteNonQuery();
+        }
+
+        CreateTablesIfNotExist(conn);
     }
 
-    /// <summary>
-    /// Si la base de datos está vacía, intenta migrar datos desde la configuración JSON de Dalamud.
-    /// </summary>
-    public void TryMigrateFromJson(IDalamudPluginInterface pluginInterface)
+    private static long GetOrInsertCharacterId(SqliteConnection conn, SqliteTransaction trans, string characterKey)
     {
-        var existing = pluginInterface.GetPluginConfig() as Configuration;
-        if (existing == null || existing.Profiles.Count == 0 &&
-            existing.SeenCharacterKeys.Count == 0 && existing.WelcomedCharacterKeys.Count == 0)
-            return;
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = trans;
+        cmd.CommandText = "SELECT id FROM characters WHERE character_key = $k";
+        cmd.Parameters.AddWithValue("$k", characterKey ?? "");
+        var v = cmd.ExecuteScalar();
+        if (v is long l) return l;
+        if (v is int i) return i;
+        using var ins = conn.CreateCommand();
+        ins.Transaction = trans;
+        ins.CommandText = "INSERT INTO characters (character_key) VALUES ($k); SELECT last_insert_rowid()";
+        ins.Parameters.AddWithValue("$k", characterKey ?? "");
+        return (long)(ins.ExecuteScalar() ?? 0L);
+    }
 
-        using var conn = new SqliteConnection(_connectionString);
-        conn.Open();
-        ConfigureConnectionForConcurrentAccess(conn);
-        using var check = conn.CreateCommand();
-        check.CommandText = "SELECT COUNT(*) FROM profiles";
-        var count = Convert.ToInt32(check.ExecuteScalar());
-        if (count > 0)
-            return;
+    private static long GetOrInsertPluginId(SqliteConnection conn, SqliteTransaction trans, string internalName)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = trans;
+        cmd.CommandText = "SELECT id FROM plugins WHERE internal_name = $n";
+        cmd.Parameters.AddWithValue("$n", internalName ?? "");
+        var v = cmd.ExecuteScalar();
+        if (v is long l) return l;
+        if (v is int i) return i;
+        using var ins = conn.CreateCommand();
+        ins.Transaction = trans;
+        ins.CommandText = "INSERT INTO plugins (internal_name) VALUES ($n); SELECT last_insert_rowid()";
+        ins.Parameters.AddWithValue("$n", internalName ?? "");
+        return (long)(ins.ExecuteScalar() ?? 0L);
+    }
 
-        using var trans = conn.BeginTransaction();
-        try
-        {
-            foreach (var p in existing.Profiles)
-            {
-                InsertProfile(conn, trans, p);
-            }
-            foreach (var key in existing.SeenCharacterKeys)
-                InsertSeenKey(conn, trans, key);
-            foreach (var key in existing.WelcomedCharacterKeys)
-                InsertWelcomedKey(conn, trans, key);
-            SetSettingInt(conn, trans, "Version", existing.Version);
-            SetSettingReal(conn, trans, "ConfigWindowSizeX", existing.ConfigWindowSizeX);
-            SetSettingReal(conn, trans, "ConfigWindowSizeY", existing.ConfigWindowSizeY);
-            SetSettingReal(conn, trans, "ProfileEditWindowSizeX", existing.ProfileEditWindowSizeX);
-            SetSettingReal(conn, trans, "ProfileEditWindowSizeY", existing.ProfileEditWindowSizeY);
-            trans.Commit();
-        }
-        catch
-        {
-            trans.Rollback();
-            throw;
-        }
+    private static void CreateTablesIfNotExist(SqliteConnection conn)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = @"
+            CREATE TABLE IF NOT EXISTS characters (id INTEGER PRIMARY KEY AUTOINCREMENT, character_key TEXT UNIQUE NOT NULL);
+            CREATE TABLE IF NOT EXISTS plugins (id INTEGER PRIMARY KEY AUTOINCREMENT, internal_name TEXT UNIQUE NOT NULL);
+            CREATE TABLE IF NOT EXISTS profile_characters (profile_id INTEGER NOT NULL, character_id INTEGER NOT NULL,
+                PRIMARY KEY (profile_id, character_id), FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE, FOREIGN KEY (character_id) REFERENCES characters(id) ON DELETE CASCADE);
+            CREATE TABLE IF NOT EXISTS profile_plugins (profile_id INTEGER NOT NULL, plugin_id INTEGER NOT NULL,
+                PRIMARY KEY (profile_id, plugin_id), FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE, FOREIGN KEY (plugin_id) REFERENCES plugins(id) ON DELETE CASCADE);
+        ";
+        cmd.ExecuteNonQuery();
     }
 
     private static long InsertProfile(SqliteConnection conn, SqliteTransaction trans, CharacterProfile p)
@@ -124,21 +109,23 @@ public class CpsDatabase
         var charKeys = p.CharacterKeys ?? new List<string>();
         foreach (var key in charKeys)
         {
+            var cid = GetOrInsertCharacterId(conn, trans, key);
             using var ccmd = conn.CreateCommand();
             ccmd.Transaction = trans;
-            ccmd.CommandText = "INSERT INTO profile_characters (profile_id, character_key) VALUES ($pid, $k)";
+            ccmd.CommandText = "INSERT OR IGNORE INTO profile_characters (profile_id, character_id) VALUES ($pid, $cid)";
             ccmd.Parameters.AddWithValue("$pid", id);
-            ccmd.Parameters.AddWithValue("$k", key ?? "");
+            ccmd.Parameters.AddWithValue("$cid", cid);
             ccmd.ExecuteNonQuery();
         }
         var pluginNames = p.PluginInternalNames ?? new List<string>();
         foreach (var name in pluginNames)
         {
+            var plugId = GetOrInsertPluginId(conn, trans, name);
             using var pcmd = conn.CreateCommand();
             pcmd.Transaction = trans;
-            pcmd.CommandText = "INSERT INTO profile_plugins (profile_id, plugin_internal_name) VALUES ($pid, $n)";
+            pcmd.CommandText = "INSERT OR IGNORE INTO profile_plugins (profile_id, plugin_id) VALUES ($pid, $plugid)";
             pcmd.Parameters.AddWithValue("$pid", id);
-            pcmd.Parameters.AddWithValue("$n", name ?? "");
+            pcmd.Parameters.AddWithValue("$plugid", plugId);
             pcmd.ExecuteNonQuery();
         }
         return id;
@@ -146,20 +133,7 @@ public class CpsDatabase
 
     private static void InsertSeenKey(SqliteConnection conn, SqliteTransaction trans, string key)
     {
-        using var cmd = conn.CreateCommand();
-        cmd.Transaction = trans;
-        cmd.CommandText = "INSERT OR IGNORE INTO seen_character_keys (character_key) VALUES ($k)";
-        cmd.Parameters.AddWithValue("$k", key ?? "");
-        cmd.ExecuteNonQuery();
-    }
-
-    private static void InsertWelcomedKey(SqliteConnection conn, SqliteTransaction trans, string key)
-    {
-        using var cmd = conn.CreateCommand();
-        cmd.Transaction = trans;
-        cmd.CommandText = "INSERT OR IGNORE INTO welcomed_character_keys (character_key) VALUES ($k)";
-        cmd.Parameters.AddWithValue("$k", key ?? "");
-        cmd.ExecuteNonQuery();
+        GetOrInsertCharacterId(conn, trans, key);
     }
 
     private static void SetSettingInt(SqliteConnection conn, SqliteTransaction trans, string key, int value)
@@ -182,23 +156,14 @@ public class CpsDatabase
         cmd.ExecuteNonQuery();
     }
 
-    /// <summary>
-    /// Carga el estado desde la base de datos y actualiza el objeto Configuration en sitio (para no invalidar referencias).
-    /// </summary>
     public void Reload(Configuration config)
     {
         using var conn = new SqliteConnection(_connectionString);
         conn.Open();
         ConfigureConnectionForConcurrentAccess(conn);
 
-        config.Version = GetSettingInt(conn, "Version", 1);
-        config.ConfigWindowSizeX = (float)GetSettingReal(conn, "ConfigWindowSizeX", 0);
-        config.ConfigWindowSizeY = (float)GetSettingReal(conn, "ConfigWindowSizeY", 0);
-        config.ProfileEditWindowSizeX = (float)GetSettingReal(conn, "ProfileEditWindowSizeX", 0);
-        config.ProfileEditWindowSizeY = (float)GetSettingReal(conn, "ProfileEditWindowSizeY", 0);
-
         var dbProfiles = LoadAllProfiles(conn);
-        var newList = new List<CharacterProfile>(dbProfiles.Count);
+        var newList = new List<CharacterProfile>(dbProfiles.Count + config.Profiles.Count);
         foreach (var src in dbProfiles)
         {
             var existing = config.Profiles.Find(p => p.Id == src.Id);
@@ -213,16 +178,14 @@ public class CpsDatabase
             else
                 newList.Add(src);
         }
+        foreach (var p in config.Profiles.Where(p => p.Id == 0))
+            newList.Add(p);
         config.Profiles.Clear();
         config.Profiles.AddRange(newList);
 
         config.SeenCharacterKeys = LoadSeenCharacterKeys(conn);
-        config.WelcomedCharacterKeys = LoadWelcomedCharacterKeys(conn);
     }
 
-    /// <summary>
-    /// Carga el estado actual desde la base de datos en un nuevo objeto (para merge).
-    /// </summary>
     private Configuration LoadCurrentState()
     {
         using var conn = new SqliteConnection(_connectionString);
@@ -230,66 +193,36 @@ public class CpsDatabase
         ConfigureConnectionForConcurrentAccess(conn);
         var c = new Configuration
         {
-            Version = GetSettingInt(conn, "Version", 1),
-            ConfigWindowSizeX = (float)GetSettingReal(conn, "ConfigWindowSizeX", 0),
-            ConfigWindowSizeY = (float)GetSettingReal(conn, "ConfigWindowSizeY", 0),
-            ProfileEditWindowSizeX = (float)GetSettingReal(conn, "ProfileEditWindowSizeX", 0),
-            ProfileEditWindowSizeY = (float)GetSettingReal(conn, "ProfileEditWindowSizeY", 0),
             Profiles = LoadAllProfiles(conn),
-            SeenCharacterKeys = LoadSeenCharacterKeys(conn),
-            WelcomedCharacterKeys = LoadWelcomedCharacterKeys(conn)
+            SeenCharacterKeys = LoadSeenCharacterKeys(conn)
         };
         return c;
     }
 
-    /// <summary>
-    /// Fusiona los cambios de esta ventana (ours) con el estado actual en DB (current).
-    /// Perfiles: usamos nuestra versión si tenemos el mismo Id; conservamos perfiles de current que no tenemos (otra ventana los añadió).
-    /// Listas de claves: unión, para no perder lo que otras ventanas registraron.
-    /// Así cada personaje/ventana escribe sin borrar lo que escribieron las demás.
-    /// </summary>
     private static Configuration Merge(Configuration ours, Configuration current)
     {
         var mergedProfiles = new List<CharacterProfile>();
+        
+        mergedProfiles.AddRange(ours.Profiles);
+        
         foreach (var p in current.Profiles)
         {
-            var ourVersion = ours.Profiles.Find(x => x.Id == p.Id);
-            if (ourVersion != null)
-                mergedProfiles.Add(ourVersion);
-            else
+            if (!ours.Profiles.Any(x => x.Id == p.Id))
                 mergedProfiles.Add(p);
         }
-        foreach (var p in ours.Profiles.Where(p => p.Id == 0))
-            mergedProfiles.Add(p);
 
         var mergedSeen = (current.SeenCharacterKeys ?? new List<string>())
             .Union(ours.SeenCharacterKeys ?? new List<string>(), StringComparer.OrdinalIgnoreCase)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(k => k, StringComparer.OrdinalIgnoreCase)
             .ToList();
-        var mergedWelcomed = (current.WelcomedCharacterKeys ?? new List<string>())
-            .Union(ours.WelcomedCharacterKeys ?? new List<string>(), StringComparer.OrdinalIgnoreCase)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(k => k, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
         return new Configuration
         {
-            Version = ours.Version,
-            ConfigWindowSizeX = ours.ConfigWindowSizeX,
-            ConfigWindowSizeY = ours.ConfigWindowSizeY,
-            ProfileEditWindowSizeX = ours.ProfileEditWindowSizeX,
-            ProfileEditWindowSizeY = ours.ProfileEditWindowSizeY,
             Profiles = mergedProfiles,
-            SeenCharacterKeys = mergedSeen,
-            WelcomedCharacterKeys = mergedWelcomed
+            SeenCharacterKeys = mergedSeen
         };
     }
 
-    /// <summary>
-    /// Guarda en la base de datos fusionando primero con el estado actual (merge-on-save).
-    /// Así cada ventana/personaje escribe sin pisar los cambios de las demás.
-    /// </summary>
     public void Save(Configuration config)
     {
         var current = LoadCurrentState();
@@ -330,41 +263,11 @@ public class CpsDatabase
                 cmd.ExecuteNonQuery();
             }
 
-            using (var del = conn.CreateCommand())
-            {
-                del.Transaction = trans;
-                del.CommandText = "DELETE FROM seen_character_keys";
-                del.ExecuteNonQuery();
-            }
+
             foreach (var key in config.SeenCharacterKeys ?? new List<string>())
-                using (var ins = conn.CreateCommand())
-                {
-                    ins.Transaction = trans;
-                    ins.CommandText = "INSERT INTO seen_character_keys (character_key) VALUES ($k)";
-                    ins.Parameters.AddWithValue("$k", key ?? "");
-                    ins.ExecuteNonQuery();
-                }
-
-            using (var del = conn.CreateCommand())
             {
-                del.Transaction = trans;
-                del.CommandText = "DELETE FROM welcomed_character_keys";
-                del.ExecuteNonQuery();
+                GetOrInsertCharacterId(conn, trans, key);
             }
-            foreach (var key in config.WelcomedCharacterKeys ?? new List<string>())
-                using (var ins = conn.CreateCommand())
-                {
-                    ins.Transaction = trans;
-                    ins.CommandText = "INSERT INTO welcomed_character_keys (character_key) VALUES ($k)";
-                    ins.Parameters.AddWithValue("$k", key ?? "");
-                    ins.ExecuteNonQuery();
-                }
-
-            SetSettingInt(conn, trans, "Version", config.Version);
-            SetSettingReal(conn, trans, "ConfigWindowSizeX", config.ConfigWindowSizeX);
-            SetSettingReal(conn, trans, "ConfigWindowSizeY", config.ConfigWindowSizeY);
-            SetSettingReal(conn, trans, "ProfileEditWindowSizeX", config.ProfileEditWindowSizeX);
-            SetSettingReal(conn, trans, "ProfileEditWindowSizeY", config.ProfileEditWindowSizeY);
 
             trans.Commit();
         }
@@ -403,21 +306,23 @@ public class CpsDatabase
         var charKeys = p.CharacterKeys ?? new List<string>();
         foreach (var key in charKeys)
         {
+            var cid = GetOrInsertCharacterId(conn, trans, key);
             using var ccmd = conn.CreateCommand();
             ccmd.Transaction = trans;
-            ccmd.CommandText = "INSERT INTO profile_characters (profile_id, character_key) VALUES ($pid, $k)";
+            ccmd.CommandText = "INSERT OR IGNORE INTO profile_characters (profile_id, character_id) VALUES ($pid, $cid)";
             ccmd.Parameters.AddWithValue("$pid", p.Id);
-            ccmd.Parameters.AddWithValue("$k", key ?? "");
+            ccmd.Parameters.AddWithValue("$cid", cid);
             ccmd.ExecuteNonQuery();
         }
         var pluginNames = p.PluginInternalNames ?? new List<string>();
         foreach (var name in pluginNames)
         {
+            var plugId = GetOrInsertPluginId(conn, trans, name);
             using var pcmd = conn.CreateCommand();
             pcmd.Transaction = trans;
-            pcmd.CommandText = "INSERT INTO profile_plugins (profile_id, plugin_internal_name) VALUES ($pid, $n)";
+            pcmd.CommandText = "INSERT OR IGNORE INTO profile_plugins (profile_id, plugin_id) VALUES ($pid, $plugid)";
             pcmd.Parameters.AddWithValue("$pid", p.Id);
-            pcmd.Parameters.AddWithValue("$n", name ?? "");
+            pcmd.Parameters.AddWithValue("$plugid", plugId);
             pcmd.ExecuteNonQuery();
         }
     }
@@ -442,7 +347,10 @@ public class CpsDatabase
             p.CharacterKeys = new List<string>();
             using (var cmd = conn.CreateCommand())
             {
-                cmd.CommandText = "SELECT character_key FROM profile_characters WHERE profile_id = $id ORDER BY character_key";
+                cmd.CommandText = @"
+                    SELECT c.character_key FROM profile_characters pc
+                    INNER JOIN characters c ON c.id = pc.character_id
+                    WHERE pc.profile_id = $id ORDER BY c.character_key";
                 cmd.Parameters.AddWithValue("$id", p.Id);
                 using var r = cmd.ExecuteReader();
                 while (r.Read())
@@ -451,7 +359,10 @@ public class CpsDatabase
             p.PluginInternalNames = new List<string>();
             using (var cmd = conn.CreateCommand())
             {
-                cmd.CommandText = "SELECT plugin_internal_name FROM profile_plugins WHERE profile_id = $id ORDER BY plugin_internal_name";
+                cmd.CommandText = @"
+                    SELECT pl.internal_name FROM profile_plugins pp
+                    INNER JOIN plugins pl ON pl.id = pp.plugin_id
+                    WHERE pp.profile_id = $id ORDER BY pl.internal_name";
                 cmd.Parameters.AddWithValue("$id", p.Id);
                 using var r = cmd.ExecuteReader();
                 while (r.Read())
@@ -465,18 +376,7 @@ public class CpsDatabase
     {
         var list = new List<string>();
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT character_key FROM seen_character_keys ORDER BY character_key";
-        using var r = cmd.ExecuteReader();
-        while (r.Read())
-            list.Add(r.GetString(0));
-        return list;
-    }
-
-    private static List<string> LoadWelcomedCharacterKeys(SqliteConnection conn)
-    {
-        var list = new List<string>();
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT character_key FROM welcomed_character_keys ORDER BY character_key";
+        cmd.CommandText = "SELECT character_key FROM characters ORDER BY character_key";
         using var r = cmd.ExecuteReader();
         while (r.Read())
             list.Add(r.GetString(0));
@@ -505,13 +405,4 @@ public class CpsDatabase
         return defaultValue;
     }
 
-    /// <summary>
-    /// Ruta del archivo de base de datos compartida por todas las instancias de FFXIV/Dalamud del mismo usuario.
-    /// Así, si tienes 3 FFXIV abiertos (3 procesos de CPS), todos usan el mismo cps.db.
-    /// </summary>
-    public static string GetDatabasePath(IDalamudPluginInterface? pluginInterface = null)
-    {
-        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        return Path.Combine(appData, "XIVLauncher", "pluginData", "CharacterProfileSwitch", "cps.db");
-    }
 }

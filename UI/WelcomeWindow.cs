@@ -2,8 +2,6 @@ using System;
 using System.Numerics;
 using Dalamud.Interface.Windowing;
 using Dalamud.Interface.Utility.Raii;
-using Dalamud.Plugin;
-using Dalamud.Plugin.Services;
 using Dalamud.Bindings.ImGui;
 using CharacterProfileSwitch;
 
@@ -17,8 +15,7 @@ public class WelcomeWindow : Window
 
     public event Action? Closed;
 
-    public WelcomeWindow(Configuration configuration, ConfigWindow configWindow,
-        ProfileManagerBridge profileBridge, IDalamudPluginInterface pluginInterface, IPluginLog pluginLog)
+    public WelcomeWindow(Configuration configuration, ConfigWindow configWindow)
         : base($"{Locs.PluginName} - {Locs.Welcome_Title}###CPSWelcome")
     {
         _configuration = configuration;

@@ -6,7 +6,6 @@ using Dalamud.Interface.Utility;
 using Dalamud.Interface.Windowing;
 using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.Components;
-using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
 using Dalamud.Interface;
 using Dalamud.Bindings.ImGui;
@@ -18,8 +17,6 @@ public class ConfigWindow : Window, IDisposable
 {
     private readonly Configuration _configuration;
     private readonly ProfileManagerBridge _profileBridge;
-    private readonly IDalamudPluginInterface _pluginInterface;
-    private readonly IPluginLog _log;
     private readonly IPlayerState _playerState;
     private readonly IObjectTable _objectTable;
     private readonly WindowSystem _windowSystem;
@@ -30,46 +27,23 @@ public class ConfigWindow : Window, IDisposable
     private int _currentTabIndex;
 
     public ConfigWindow(Configuration configuration, ProfileManagerBridge profileBridge,
-        IDalamudPluginInterface pluginInterface, IPluginLog log, WindowSystem windowSystem,
-        IPlayerState? playerState = null, IObjectTable? objectTable = null)
+        WindowSystem windowSystem, IPlayerState playerState, IObjectTable objectTable)
         : base($"{Locs.PluginName} - {Locs.Config_Title}###CPSConfig")
     {
         _configuration = configuration;
         _profileBridge = profileBridge;
-        _pluginInterface = pluginInterface;
-        _log = log;
         _windowSystem = windowSystem;
-        _playerState = playerState ?? null!;
-        _objectTable = objectTable ?? null!;
-        const float minSize = 400f;
-        if (_configuration.ConfigWindowSizeX >= minSize && _configuration.ConfigWindowSizeY >= minSize)
-        {
-            Size = new Vector2(_configuration.ConfigWindowSizeX, _configuration.ConfigWindowSizeY);
-            SizeCondition = ImGuiCond.Once;
-        }
-        else
-        {
-            Size = new Vector2(520, 520);
-            SizeCondition = ImGuiCond.FirstUseEver;
-        }
+        _playerState = playerState;
+        _objectTable = objectTable;
+        Size = new Vector2(520, 520);
+        SizeCondition = ImGuiCond.FirstUseEver;
         Flags = ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
-        SizeConstraints = new WindowSizeConstraints
-        {
-            MinimumSize = new Vector2(minSize, minSize),
-            MaximumSize = new Vector2(2000, 2000)
-        };
     }
 
     public void Dispose() { }
 
-    public new void Toggle()
-    {
-        IsOpen = !IsOpen;
-    }
-
     private string GetCurrentCharacterKey()
     {
-        if (_playerState == null || _objectTable == null) return string.Empty;
         var player = _objectTable.LocalPlayer;
         if (player == null) return string.Empty;
         var name = _playerState.CharacterName.ToString();
@@ -99,7 +73,6 @@ public class ConfigWindow : Window, IDisposable
             }
         }
 
-        // Limpiar ventanas de edición cerradas
         for (int i = _editWindows.Count - 1; i >= 0; i--)
         {
             if (!_editWindows[i].IsOpen)
@@ -124,7 +97,6 @@ public class ConfigWindow : Window, IDisposable
             }
         }
 
-        // Recargar desde archivo al cambiar de pestaña (ejecución simultánea con otras ventanas)
         if (IsOpen && _currentTabIndex != _lastTabIndex)
         {
             _configuration.ReloadFromFile();
@@ -139,27 +111,14 @@ public class ConfigWindow : Window, IDisposable
         }
         _lastTabIndex = _currentTabIndex;
 
-        // Persistir tamaño si el usuario redimensionó la ventana
-        if (!ImGui.IsWindowCollapsed())
-        {
-            var sz = ImGui.GetWindowSize();
-            const float minSize = 400f;
-            if (sz.X >= minSize && sz.Y >= minSize && (Math.Abs(_configuration.ConfigWindowSizeX - sz.X) > 0.5f || Math.Abs(_configuration.ConfigWindowSizeY - sz.Y) > 0.5f))
-            {
-                _configuration.ConfigWindowSizeX = sz.X;
-                _configuration.ConfigWindowSizeY = sz.Y;
-                _configuration.Save();
-            }
-        }
 
     }
 
     private void DrawGeneralTab()
     {
-        // Parte superior fija: título y botón añadir perfil
         ImGui.Text(Locs.Config_Profiles);
         ImGui.SameLine();
-        using (_pluginInterface.UiBuilder.IconFontFixedWidthHandle.Push())
+        using (Plugin.PluginInterface.UiBuilder.IconFontFixedWidthHandle.Push())
         {
             if (ImGui.Button($"{FontAwesomeIcon.Plus.ToIconString()}##addprf"))
             {
@@ -171,9 +130,9 @@ public class ConfigWindow : Window, IDisposable
             ImGui.SetTooltip(Locs.Config_AddProfile);
         ImGui.Spacing();
 
-        // Zona central con scroll: solo el listado de perfiles
         float footerHeight = ImGui.GetFrameHeightWithSpacing() + ImGui.GetStyle().ItemSpacing.Y * 2;
-        float listHeight = Math.Max(100f, ImGui.GetContentRegionAvail().Y - footerHeight);
+        float minListHeight = (3 * ImGui.GetFrameHeightWithSpacing()) + (ImGui.GetStyle().ItemSpacing.Y * 2);
+        float listHeight = Math.Max(minListHeight, ImGui.GetContentRegionAvail().Y - footerHeight);
         using (var listChild = ImRaii.Child("ProfileListScroll", new Vector2(-1f, listHeight), true))
         {
             if (listChild)
@@ -183,7 +142,6 @@ public class ConfigWindow : Window, IDisposable
                 {
                     var profile = _configuration.Profiles[i];
 
-                    // Toggle = "¿el personaje actual está en este perfil?" (siempre según datos actuales)
                     bool hasCurrent = !string.IsNullOrEmpty(currentKey) && profile.CharacterKeys.Any(k => string.Equals(k, currentKey, StringComparison.OrdinalIgnoreCase));
                     bool enabled = hasCurrent;
                     if (ImGuiComponents.ToggleButton($"##onoff{i}", ref enabled))
@@ -207,12 +165,11 @@ public class ConfigWindow : Window, IDisposable
                         ImGui.SetTooltip(enabled ? "On" : "Off");
                     ImGui.SameLine();
                     ImGui.TextUnformatted(profile.Name);
-                    // Alinear Clonar y Editar a la derecha
                     float btnSize = ImGui.GetFrameHeight();
                     float twoButtonsW = btnSize * 2 + ImGui.GetStyle().ItemSpacing.X;
                     ImGui.SameLine(ImGui.GetContentRegionAvail().X - twoButtonsW);
 
-                    using (_pluginInterface.UiBuilder.IconFontFixedWidthHandle.Push())
+                    using (Plugin.PluginInterface.UiBuilder.IconFontFixedWidthHandle.Push())
                     {
                         if (ImGui.Button($"{FontAwesomeIcon.Clone.ToIconString()}##clone{i}"))
                         {
@@ -230,7 +187,7 @@ public class ConfigWindow : Window, IDisposable
                     if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
                         ImGui.SetTooltip(Locs.Config_CloneProfile);
                     ImGui.SameLine();
-                    using (_pluginInterface.UiBuilder.IconFontFixedWidthHandle.Push())
+                    using (Plugin.PluginInterface.UiBuilder.IconFontFixedWidthHandle.Push())
                     {
                         if (ImGui.Button($"{FontAwesomeIcon.Pen.ToIconString()}##edit{i}"))
                         {
@@ -240,15 +197,11 @@ public class ConfigWindow : Window, IDisposable
                                 existing.IsOpen = true;
                             else
                             {
-                                Vector2? savedEditSize = null;
-                                const float minSize = 400f;
-                                if (_configuration.ProfileEditWindowSizeX >= minSize && _configuration.ProfileEditWindowSizeY >= minSize)
-                                    savedEditSize = new Vector2(_configuration.ProfileEditWindowSizeX, _configuration.ProfileEditWindowSizeY);
-                                var editWin = new ProfileEditWindow(_configuration, _profileBridge, _pluginInterface,
-                                    _playerState, _objectTable, profile, _pluginInterface.InternalName, savedEditSize);
+                                var editWin = new ProfileEditWindow(_configuration, _profileBridge,
+                                    _playerState, _objectTable, profile);
                                 var parentPos = ImGui.GetWindowPos();
                                 var parentSize = ImGui.GetWindowSize();
-                                var editSize = (editWin.Size ?? new Vector2(420, 420)) * ImGuiHelpers.GlobalScale;
+                                var editSize = editWin.Size ?? new Vector2(420, 420);
                                 editWin.Position = parentPos + (parentSize - editSize) * 0.5f;
                                 editWin.PositionCondition = ImGuiCond.Appearing;
                                 _windowSystem.AddWindow(editWin);
@@ -265,7 +218,6 @@ public class ConfigWindow : Window, IDisposable
             }
         }
 
-        // Parte inferior fija: botón Aplicar
         ImGui.Spacing();
         string currentKeyForApply = GetCurrentCharacterKey();
         var activeProfilesForCurrent = _configuration.Profiles
@@ -275,7 +227,7 @@ public class ConfigWindow : Window, IDisposable
             .SelectMany(p => p.PluginInternalNames ?? new List<string>())
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
-        bool canApply = pluginsToApply.Count > 0 && !_profileBridge.IsBusy;
+        bool canApply = !_profileBridge.IsBusy;
         if (!canApply)
             ImGui.BeginDisabled();
         if (ImGui.Button(Locs.Config_ApplyPlugins + "##applyAllPlugins"))

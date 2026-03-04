@@ -14,6 +14,9 @@
     <PackageIcon>images/icon.png</PackageIcon>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Remove="DbDump\**\*" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="9.0.0" />
   </ItemGroup>
   <ItemGroup>
@@ -49,4 +52,10 @@
       <DependentUpon>Resources.resx</DependentUpon>
     </EmbeddedResource>
   </ItemGroup>
+  <Target Name="CopyToDebugForDevPlugin" AfterTargets="Build" Condition="'$(Configuration)' == 'Release'">
+    <PropertyGroup>
+      <_DebugPath>$(MSBuildProjectDirectory)\bin\Debug</_DebugPath>
+    </PropertyGroup>
+    <Exec Command="xcopy &quot;$(OutputPath)*&quot; &quot;$(_DebugPath)\&quot; /E /I /Y" Condition="Exists('$(OutputPath)CharacterProfileSwitch.dll')" />
+  </Target>
 </Project>

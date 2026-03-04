@@ -9,38 +9,28 @@ using Dalamud.Interface.Textures.TextureWraps;
 
 namespace CharacterProfileSwitch;
 
-/// <summary>
-/// Acceso por reflexión al ProfileManager de Dalamud (IsBusy) y a PluginManager para aplicar plugins de forma exclusiva.
-/// </summary>
 public class ProfileManagerBridge
 {
     private readonly IPluginLog _log;
-    private readonly IDalamudPluginInterface _pluginInterface;
     private object? _profileManager;
     private Type? _profileManagerType;
     private PropertyInfo? _getIsBusy;
     private bool _resolved;
 
-    // Iconos de plugins vía PluginImageCache (internal) por reflexión
     private bool _iconCacheResolved;
     private object? _pluginImageCache;
     private object? _pluginManager;
     private PropertyInfo? _installedPluginsProperty;
     private PropertyInfo? _defaultIconProperty;
     private MethodInfo? _tryGetIconMethod;
-    // Para ApplyPluginsExclusiveAsync: métodos LoadAsync/UnloadAsync en LocalPlugin
     private MethodInfo? _loadAsyncMethod;
     private MethodInfo? _unloadAsyncMethod;
 
-    public ProfileManagerBridge(IDalamudPluginInterface pluginInterface, IPluginLog log)
+    public ProfileManagerBridge(IPluginLog log)
     {
-        _pluginInterface = pluginInterface;
         _log = log;
     }
 
-    /// <summary>
-    /// Resuelve el ProfileManager y los miembros por reflexión (una sola vez).
-    /// </summary>
     private bool EnsureResolved()
     {
         if (_resolved)
@@ -53,37 +43,34 @@ public class ProfileManagerBridge
             _profileManagerType = assembly.GetType("Dalamud.Plugin.Internal.Profiles.ProfileManager");
             if (_profileManagerType == null)
             {
-                _log.Warning("[CPS] No se encontró ProfileManager en el ensamblado de Dalamud.");
+                _log.Warning("No se encontró ProfileManager en el ensamblado de Dalamud.");
                 return false;
             }
 
-            _profileManager = _pluginInterface.GetService(_profileManagerType);
+            _profileManager = Plugin.PluginInterface.GetService(_profileManagerType);
             if (_profileManager == null)
             {
-                _log.Warning("[CPS] No se pudo obtener la instancia de ProfileManager.");
+                _log.Warning("No se pudo obtener la instancia de ProfileManager.");
                 return false;
             }
 
             _getIsBusy = _profileManagerType.GetProperty("IsBusy", BindingFlags.Public | BindingFlags.Instance);
             if (_getIsBusy == null)
             {
-                _log.Warning("[CPS] No se encontró IsBusy en ProfileManager.");
+                _log.Warning("No se encontró IsBusy en ProfileManager.");
                 return false;
             }
 
-            _log.Debug("[CPS] ProfileManager resuelto por reflexión correctamente.");
+            _log.Debug("ProfileManager resuelto por reflexión correctamente.");
             return true;
         }
         catch (Exception ex)
         {
-            _log.Error(ex, "[CPS] Error al resolver ProfileManager por reflexión.");
+            _log.Error(ex, "Error al resolver ProfileManager por reflexión.");
             return false;
         }
     }
 
-    /// <summary>
-    /// Indica si el gestor está ocupado (aplicando cambios).
-    /// </summary>
     public bool IsBusy
     {
         get
@@ -101,57 +88,60 @@ public class ProfileManagerBridge
         }
     }
 
-    /// <summary>
-    /// Aplica solo los plugins indicados (InternalName) de forma exclusiva.
-    /// Prepara 4 listas: (1) plugins a tener habilitados, (2) plugins actualmente activos, (3) a deshabilitar, (4) a habilitar.
-    /// Ejecuta primero deshabilitar lista 3, luego habilitar lista 4. Nunca descarga CPS.
-    /// </summary>
     public async Task<bool> ApplyPluginsExclusiveAsync(IReadOnlyList<string> pluginInternalNames)
     {
-        if (pluginInternalNames == null || pluginInternalNames.Count == 0)
+        if (pluginInternalNames == null)
             return false;
         if (!EnsureIconCacheResolved() || _pluginManager == null || _installedPluginsProperty == null || _loadAsyncMethod == null || _unloadAsyncMethod == null)
         {
-            _log.Warning("[CPS] No se puede aplicar plugins exclusivos: PluginManager o métodos Load/Unload no disponibles.");
+            _log.Warning("No se puede aplicar plugins exclusivos: PluginManager o métodos Load/Unload no disponibles.");
             return false;
         }
 
-        var selfName = _pluginInterface.InternalName ?? string.Empty;
+        var selfName = Plugin.PluginInterface.InternalName ?? string.Empty;
 
         try
         {
             var installedEnumerable = _installedPluginsProperty.GetValue(_pluginManager) as System.Collections.IEnumerable;
             if (installedEnumerable == null)
             {
-                _log.Warning("[CPS] No se pudo obtener la lista de plugins instalados.");
+                _log.Warning("No se pudo obtener la lista de plugins instalados.");
                 return false;
             }
 
             var installedList = installedEnumerable.Cast<object>().Where(p => p != null).ToList();
 
-            // Lista 1: Todos los plugins que deben quedar habilitados (perfiles activados)
             var list1WantEnabled = new HashSet<string>(pluginInternalNames.Where(n => !string.IsNullOrEmpty(n)), StringComparer.OrdinalIgnoreCase);
-            list1WantEnabled.Add(selfName); // CPS siempre debe quedar cargado
+            
+            var missingPlugins = list1WantEnabled.Where(n => !installedList.Any(p => 
+            {
+                var (iname, _) = GetPluginInternalNameAndLoaded(p);
+                return string.Equals(iname, n, StringComparison.OrdinalIgnoreCase);
+            })).ToList();
 
-            // Lista 2: Todos los plugins que actualmente están activos en Dalamud (InternalName + objeto), sin repetir por InternalName
+            if (missingPlugins.Count > 0)
+            {
+                _log.Warning("Se intentaron aplicar plugins que no están instalados: {0}", string.Join(", ", missingPlugins));
+            }
+
+            list1WantEnabled.Add(selfName);
+
             var list2CurrentlyLoaded = new List<(string InternalName, object Plugin)>();
             var seenList2 = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var plugin in installedList)
             {
                 var (name, isLoaded) = GetPluginInternalNameAndLoaded(plugin);
                 if (string.IsNullOrEmpty(name) || !isLoaded) continue;
-                if (!seenList2.Add(name)) continue; // ya añadido este InternalName
+                if (!seenList2.Add(name)) continue;
                 list2CurrentlyLoaded.Add((name, plugin));
             }
 
-            // Lista 3: De la lista 2, los que NO están en la lista 1 → plugins a deshabilitar (excluir CPS), sin repetir referencias
             var list3ToDisable = list2CurrentlyLoaded
                 .Where(x => !list1WantEnabled.Contains(x.InternalName) && !string.Equals(x.InternalName, selfName, StringComparison.OrdinalIgnoreCase))
                 .Select(x => x.Plugin)
                 .Distinct()
                 .ToList();
 
-            // Lista 4: Plugins que faltan por habilitar (están en lista 1 pero no cargados y son aplicables), sin repetir por InternalName
             var list4ToEnable = new List<object>();
             var seenList4 = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var plugin in installedList)
@@ -160,46 +150,41 @@ public class ProfileManagerBridge
                 if (string.IsNullOrEmpty(name) || string.Equals(name, selfName, StringComparison.OrdinalIgnoreCase)) continue;
                 if (!list1WantEnabled.Contains(name) || isLoaded) continue;
                 if (!GetPluginApplicableForLoad(plugin)) continue;
-                if (!seenList4.Add(name)) continue; // ya añadido este InternalName
+                if (!seenList4.Add(name)) continue;
                 list4ToEnable.Add(plugin);
             }
 
-            _log.Debug("[CPS] Lista 1 (habilitados deseados): {Count}. Lista 2 (activos): {Loaded}. Lista 3 (a deshabilitar): {Disable}. Lista 4 (a habilitar): {Enable}.",
+            _log.Debug("Lista 1 (habilitados deseados): {Count}. Lista 2 (activos): {Loaded}. Lista 3 (a deshabilitar): {Disable}. Lista 4 (a habilitar): {Enable}.",
                 list1WantEnabled.Count, list2CurrentlyLoaded.Count, list3ToDisable.Count, list4ToEnable.Count);
 
-            // Ejecutar: primero deshabilitar lista 3, luego habilitar lista 4
             var unloadArg = GetUnloadAsyncEnumArg();
 
             if (list3ToDisable.Count > 0)
             {
-                var disableTasks = list3ToDisable.Select(plugin => InvokeUnloadAsync(plugin, unloadArg)).Where(t => t != null).Cast<Task>().ToList();
+                var disableTasks = list3ToDisable.Select(plugin => SafeUnloadAsync(plugin, unloadArg)).ToList();
                 await Task.WhenAll(disableTasks).ConfigureAwait(false);
-                _log.Debug("[CPS] Deshabilitados {Count} plugins.", list3ToDisable.Count);
+                _log.Debug("Deshabilitados {Count} plugins.", list3ToDisable.Count);
             }
 
             if (list4ToEnable.Count > 0)
             {
                 var enableTasks = list4ToEnable.Select(plugin => _loadAsyncMethod.Invoke(plugin, new object[] { PluginLoadReason.Installer, false }) as Task).Where(t => t != null).Cast<Task>().ToList();
                 await Task.WhenAll(enableTasks).ConfigureAwait(false);
-                _log.Debug("[CPS] Habilitados {Count} plugins.", list4ToEnable.Count);
+                _log.Debug("Habilitados {Count} plugins.", list4ToEnable.Count);
             }
 
             await SyncDefaultProfileWantStateAsync(list1WantEnabled, installedList).ConfigureAwait(false);
 
-            _log.Info("[CPS] Plugins exclusivos aplicados: {Plugins}", string.Join(", ", pluginInternalNames));
+            _log.Info("Plugins exclusivos aplicados: {Plugins}", string.Join(", ", pluginInternalNames));
             return true;
         }
         catch (Exception ex)
         {
-            _log.Error(ex, "[CPS] Error al aplicar plugins exclusivos.");
+            _log.Error(ex, "Error al aplicar plugins exclusivos.");
             return false;
         }
     }
 
-    /// <summary>
-    /// Sincroniza el "want" del perfil por defecto de Dalamud con la lista aplicada, para que el Instalador de plugins
-    /// muestre correctamente activado/desactivado (usa IsWantedByAnyProfile, no solo IsLoaded).
-    /// </summary>
     private async Task SyncDefaultProfileWantStateAsync(HashSet<string> wantEnabledSet, List<object> installedList)
     {
         if (!EnsureResolved() || _profileManager == null || _profileManagerType == null) return;
@@ -213,12 +198,12 @@ public class ProfileManagerBridge
                 new[] { typeof(Guid), typeof(string), typeof(bool), typeof(bool) }, null);
             if (addOrUpdateMethod == null) return;
 
-            var selfName = _pluginInterface.InternalName ?? string.Empty;
+            var selfName = Plugin.PluginInterface.InternalName ?? string.Empty;
             foreach (var plugin in installedList)
             {
                 var (internalName, _) = GetPluginInternalNameAndLoaded(plugin);
                 if (string.IsNullOrEmpty(internalName)) continue;
-                if (string.Equals(internalName, selfName, StringComparison.OrdinalIgnoreCase)) continue; // CPS no debe tocar su propio estado; solo el instalador de Dalamud lo activa/desactiva
+                if (string.Equals(internalName, selfName, StringComparison.OrdinalIgnoreCase)) continue;
                 var workingId = GetEffectiveWorkingPluginId(plugin);
                 if (workingId == Guid.Empty) continue;
                 var want = wantEnabledSet.Contains(internalName);
@@ -229,7 +214,7 @@ public class ProfileManagerBridge
         }
         catch (Exception ex)
         {
-            _log.Debug(ex, "[CPS] No se pudo sincronizar el perfil por defecto de Dalamud (el listado puede seguir mostrando estado antiguo).");
+            _log.Debug(ex, "No se pudo sincronizar el perfil por defecto de Dalamud (el listado puede seguir mostrando estado antiguo).");
         }
     }
 
@@ -251,6 +236,13 @@ public class ProfileManagerBridge
         return (name, isLoaded);
     }
 
+    private bool GetPluginIsDev(object plugin)
+    {
+        var type = plugin.GetType();
+        var prop = type.GetProperty("IsDev", BindingFlags.Public | BindingFlags.Instance);
+        return (bool)(prop?.GetValue(plugin) ?? false);
+    }
+
     private bool GetPluginApplicableForLoad(object plugin)
     {
         var type = plugin.GetType();
@@ -262,7 +254,7 @@ public class ProfileManagerBridge
     {
         var unloadParams = _unloadAsyncMethod?.GetParameters();
         if (unloadParams == null || unloadParams.Length != 1) return null;
-        return Enum.ToObject(unloadParams[0].ParameterType, 1); // WaitBeforeDispose
+        return Enum.ToObject(unloadParams[0].ParameterType, 1);
     }
 
     private Task? InvokeUnloadAsync(object plugin, object? unloadArg)
@@ -272,33 +264,47 @@ public class ProfileManagerBridge
         return task;
     }
 
-    /// <summary>
-    /// Obtiene los plugins instalados (InternalName, Name para mostrar) usando la API pública de Dalamud.
-    /// </summary>
-    public IReadOnlyList<(string InternalName, string DisplayName)> GetInstalledPlugins()
+    private async Task SafeUnloadAsync(object plugin, object? unloadArg)
+    {
+        var task = InvokeUnloadAsync(plugin, unloadArg);
+        if (task == null) return;
+
+        try
+        {
+            await task.ConfigureAwait(false);
+        }
+        catch (AggregateException)
+        {
+        }
+        catch (Exception ex)
+        {
+            var (name, _) = GetPluginInternalNameAndLoaded(plugin);
+            _log.Warning(ex, "Error inesperado al descargar plugin {PluginName}", name ?? "desconocido");
+        }
+    }
+
+    public IReadOnlyList<(string InternalName, string DisplayName, bool IsDev)> GetInstalledPlugins()
     {
         try
         {
-            var list = _pluginInterface.InstalledPlugins;
-            if (list == null) return Array.Empty<(string, string)>();
-            var result = new List<(string, string)>();
+            var list = Plugin.PluginInterface.InstalledPlugins;
+            if (list == null) return Array.Empty<(string, string, bool)>();
+            var result = new List<(string, string, bool)>();
             foreach (var p in list)
             {
                 if (p == null || string.IsNullOrEmpty(p.InternalName)) continue;
-                result.Add((p.InternalName, p.Name ?? p.InternalName));
+                bool isDev = GetPluginIsDev(p);
+                result.Add((p.InternalName, p.Name ?? p.InternalName, isDev));
             }
             return result;
         }
         catch (Exception ex)
         {
-            _log.Debug(ex, "[CPS] No se pudo listar plugins instalados.");
-            return Array.Empty<(string, string)>();
+            _log.Debug(ex, "No se pudo listar plugins instalados.");
+            return Array.Empty<(string, string, bool)>();
         }
     }
 
-    /// <summary>
-    /// Resuelve PluginImageCache y PluginManager por reflexión para obtener iconos (una sola vez).
-    /// </summary>
     private bool EnsureIconCacheResolved()
     {
         if (_iconCacheResolved)
@@ -312,15 +318,15 @@ public class ProfileManagerBridge
             var pmType = assembly.GetType("Dalamud.Plugin.Internal.PluginManager");
             if (picType == null || pmType == null)
             {
-                _log.Debug("[CPS] PluginImageCache o PluginManager no encontrados en el ensamblado.");
+                _log.Debug("PluginImageCache o PluginManager no encontrados en el ensamblado.");
                 return false;
             }
 
-            _pluginImageCache = _pluginInterface.GetService(picType);
-            _pluginManager = _pluginInterface.GetService(pmType);
+            _pluginImageCache = Plugin.PluginInterface.GetService(picType);
+            _pluginManager = Plugin.PluginInterface.GetService(pmType);
             if (_pluginImageCache == null || _pluginManager == null)
             {
-                _log.Debug("[CPS] No se pudo obtener PluginImageCache o PluginManager.");
+                _log.Debug("No se pudo obtener PluginImageCache o PluginManager.");
                 return false;
             }
 
@@ -340,11 +346,10 @@ public class ProfileManagerBridge
 
             if (_installedPluginsProperty == null || _defaultIconProperty == null || _tryGetIconMethod == null)
             {
-                _log.Debug("[CPS] Faltan propiedades o método en PluginImageCache/PluginManager.");
+                _log.Debug("Faltan propiedades o método en PluginImageCache/PluginManager.");
                 return false;
             }
 
-            // Resolver LoadAsync/UnloadAsync de LocalPlugin para activación exclusiva de plugins
             var localPluginType = assembly.GetType("Dalamud.Plugin.Internal.Types.LocalPlugin");
             if (localPluginType != null)
             {
@@ -353,20 +358,16 @@ public class ProfileManagerBridge
                 _unloadAsyncMethod = unloadMethods.FirstOrDefault(m => m.GetParameters().Length <= 1);
             }
 
-            _log.Debug("[CPS] PluginImageCache resuelto por reflexión correctamente.");
+            _log.Debug("PluginImageCache resuelto por reflexión correctamente.");
             return true;
         }
         catch (Exception ex)
         {
-            _log.Debug(ex, "[CPS] Error al resolver PluginImageCache por reflexión.");
+            _log.Debug(ex, "Error al resolver PluginImageCache por reflexión.");
             return false;
         }
     }
 
-    /// <summary>
-    /// Obtiene la textura del icono de un plugin por InternalName (como en Colecciones de Dalamud).
-    /// Usa PluginImageCache.TryGetIcon por reflexión; si no hay icono devuelve DefaultIcon.
-    /// </summary>
     public IDalamudTextureWrap? GetPluginIcon(string internalName)
     {
         if (string.IsNullOrEmpty(internalName) || !EnsureIconCacheResolved() || _pluginImageCache == null || _pluginManager == null)
@@ -403,7 +404,7 @@ public class ProfileManagerBridge
         }
         catch (Exception ex)
         {
-            _log.Debug(ex, "[CPS] Error al obtener icono del plugin {Name}.", internalName);
+            _log.Debug(ex, "Error al obtener icono del plugin {Name}.", internalName);
             return GetDefaultIcon();
         }
     }

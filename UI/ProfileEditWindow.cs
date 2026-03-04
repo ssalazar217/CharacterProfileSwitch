@@ -6,7 +6,6 @@ using Dalamud.Interface.Utility;
 using Dalamud.Interface.Windowing;
 using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.Components;
-using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
 using Dalamud.Interface;
 using Dalamud.Bindings.ImGui;
@@ -21,54 +20,32 @@ public class ProfileEditWindow : Window
 
     private readonly Configuration _configuration;
     private readonly ProfileManagerBridge _profileBridge;
-    private readonly IDalamudPluginInterface _pluginInterface;
     private readonly IPlayerState _playerState;
     private readonly IObjectTable _objectTable;
     private readonly CharacterProfile _profile;
     private readonly string _instanceId;
-    /// <summary>InternalName del plugin CPS para excluirlo del listado (no puede activar/desactivar a sí mismo).</summary>
-    private readonly string _selfPluginInternalName;
 
-    /// <summary>Perfil que se está editando (referencia para reutilizar ventana o comprobar igualdad).</summary>
     public CharacterProfile Profile => _profile;
 
     private string _addPluginSearch = string.Empty;
     private bool _addPluginModalOpen;
-    private bool _addPluginPopupWasOpen; // Para no cerrar el flag hasta que el popup haya llegado a abrirse (OpenPopup → BeginPopup true al frame siguiente)
+    private bool _addPluginPopupWasOpen;
     private Vector2 _addPluginAnchorPos;
     private float _addPluginAnchorHeight;
     private bool _deleteConfirmOpen;
 
     public ProfileEditWindow(Configuration configuration, ProfileManagerBridge profileBridge,
-        IDalamudPluginInterface pluginInterface, IPlayerState? playerState, IObjectTable? objectTable,
-        CharacterProfile profile, string? selfPluginInternalName = null, Vector2? savedSize = null)
+        IPlayerState playerState, IObjectTable objectTable, CharacterProfile profile)
         : base($"Editar: {profile.Name}###CPSEdit_{(_nextWindowId = Guid.NewGuid().ToString("N")[..12])}")
     {
         _configuration = configuration;
         _profileBridge = profileBridge;
-        _pluginInterface = pluginInterface;
-        _playerState = playerState ?? null!;
-        _objectTable = objectTable ?? null!;
+        _playerState = playerState;
+        _objectTable = objectTable;
         _profile = profile;
         _instanceId = _nextWindowId ?? Guid.NewGuid().ToString("N")[..12];
-        _selfPluginInternalName = selfPluginInternalName ?? string.Empty;
-        const float minSize = 400f;
-        if (savedSize.HasValue && savedSize.Value.X >= minSize && savedSize.Value.Y >= minSize)
-        {
-            Size = savedSize.Value;
-            SizeCondition = ImGuiCond.Once;
-        }
-        else
-        {
-            Size = new Vector2(420, 420);
-            SizeCondition = ImGuiCond.FirstUseEver;
-        }
-        // Evitar que la ventana se encoja (como en Dalamud: restricción de tamaño mínimo)
-        SizeConstraints = new WindowSizeConstraints
-        {
-            MinimumSize = new Vector2(400, 400),
-            MaximumSize = new Vector2(2000, 2000)
-        };
+        Size = new Vector2(420, 420);
+        SizeCondition = ImGuiCond.FirstUseEver;
     }
 
     public override void Draw()
@@ -79,7 +56,6 @@ public class ProfileEditWindow : Window
         {
         if (!child) return;
 
-        // Cabecera: nombre del perfil + papelera al lado (sin botón exportar ni regresar)
         var name = _profile.Name;
         ImGui.SetNextItemWidth(200);
         if (ImGui.InputText($"##profileName", ref name, 128))
@@ -88,7 +64,7 @@ public class ProfileEditWindow : Window
             _configuration.Save();
         }
         ImGui.SameLine();
-        using (_pluginInterface.UiBuilder.IconFontFixedWidthHandle.Push())
+        using (Plugin.PluginInterface.UiBuilder.IconFontFixedWidthHandle.Push())
         {
             if (ImGui.Button($"{FontAwesomeIcon.Trash.ToIconString()}##deleteProfile"))
             {
@@ -110,7 +86,7 @@ public class ProfileEditWindow : Window
             ImGui.TextUnformatted(_profile.CharacterKeys[j]);
             float btnW = ImGui.GetFrameHeight();
             ImGui.SameLine(ImGui.GetContentRegionAvail().X - btnW);
-            using (_pluginInterface.UiBuilder.IconFontFixedWidthHandle.Push())
+            using (Plugin.PluginInterface.UiBuilder.IconFontFixedWidthHandle.Push())
             {
                 if (ImGui.Button($"{FontAwesomeIcon.Trash.ToIconString()}##char_{j}"))
                     keyToRemove = j;
@@ -124,7 +100,6 @@ public class ProfileEditWindow : Window
             _profile.CharacterKeys.RemoveAt(keyToRemove);
             _configuration.Save();
         }
-        // Los personajes se consideran activos cuando se activa el perfil en el listado de perfiles (no se añaden aquí)
 
         ImGui.Spacing();
         ImGui.Separator();
@@ -136,22 +111,10 @@ public class ProfileEditWindow : Window
         ImGui.Spacing();
         ImGui.TextWrapped(Locs.Config_PluginsInfo);
         }
-        // Cierre Child para que los popups se dibujen al nivel de la ventana (mismo ID stack que OpenPopup)
 
         DrawAddPluginPopup();
 
-        // Persistir tamaño si el usuario redimensionó la ventana
-        if (!ImGui.IsWindowCollapsed())
-        {
-            var sz = ImGui.GetWindowSize();
-            const float minSize = 400f;
-            if (sz.X >= minSize && sz.Y >= minSize && (Math.Abs(_configuration.ProfileEditWindowSizeX - sz.X) > 0.5f || Math.Abs(_configuration.ProfileEditWindowSizeY - sz.Y) > 0.5f))
-            {
-                _configuration.ProfileEditWindowSizeX = sz.X;
-                _configuration.ProfileEditWindowSizeY = sz.Y;
-                _configuration.Save();
-            }
-        }
+
 
         DrawDeleteConfirmModal();
     }
@@ -159,18 +122,26 @@ public class ProfileEditWindow : Window
     private void DrawPluginList()
     {
         var installed = _profileBridge.GetInstalledPlugins()
-            .Where(p => !string.Equals(p.InternalName, _selfPluginInternalName, StringComparison.OrdinalIgnoreCase))
+            .Where(p => !string.Equals(p.InternalName, Plugin.PluginInterface.InternalName ?? string.Empty, StringComparison.OrdinalIgnoreCase))
             .OrderBy(p => p.DisplayName, StringComparer.OrdinalIgnoreCase)
             .ToList();
         var toRemove = -1;
         var profilePluginsSorted = _profile.PluginInternalNames
-            .Select(internalName => (InternalName: internalName, DisplayName: installed.FirstOrDefault(p => p.InternalName == internalName).DisplayName ?? internalName))
+            .Select(internalName => 
+            {
+                var match = installed.FirstOrDefault(p => p.InternalName == internalName);
+                bool isMissing = match.InternalName == null;
+                string displayName = isMissing ? $"{internalName} (?)" : match.DisplayName;
+                if (!isMissing && match.IsDev)
+                    displayName += " (DEV)";
+                return (InternalName: internalName, DisplayName: displayName, IsMissing: isMissing);
+            })
             .OrderBy(x => x.DisplayName, StringComparer.OrdinalIgnoreCase)
             .ToList();
         const float pluginLineHeight = 24f;
         for (int k = 0; k < profilePluginsSorted.Count; k++)
         {
-            var (internalName, displayName) = profilePluginsSorted[k];
+            var (internalName, displayName, isMissing) = profilePluginsSorted[k];
             var idx = _profile.PluginInternalNames.IndexOf(internalName);
             var icon = _profileBridge.GetPluginIcon(internalName);
             if (icon != null)
@@ -178,10 +149,13 @@ public class ProfileEditWindow : Window
                 ImGui.Image(icon.Handle, new Vector2(pluginLineHeight));
                 ImGui.SameLine();
             }
-            ImGui.TextUnformatted(displayName);
+            if (isMissing)
+                ImGui.TextColored(new Vector4(1f, 0.5f, 0.5f, 1f), displayName);
+            else
+                ImGui.TextUnformatted(displayName);
             float btnW = ImGui.GetFrameHeight();
             ImGui.SameLine(ImGui.GetContentRegionAvail().X - btnW);
-            using (_pluginInterface.UiBuilder.IconFontFixedWidthHandle.Push())
+            using (Plugin.PluginInterface.UiBuilder.IconFontFixedWidthHandle.Push())
             {
                 if (ImGui.Button($"{FontAwesomeIcon.Trash.ToIconString()}##plg_{idx}"))
                     toRemove = idx;
@@ -201,7 +175,7 @@ public class ProfileEditWindow : Window
         {
             float avail = ImGui.GetContentRegionAvail().X;
             float btnSize = ImGui.GetFrameHeight();
-            float spacing = 5 * ImGuiHelpers.GlobalScale;
+            float spacing = 5f;
             float textW = ImGui.CalcTextSize(Locs.Config_AddPlugin).X;
             ImGui.SetCursorPosX(ImGui.GetCursorPosX() + (avail - (btnSize + spacing + textW)) * 0.5f);
             if (ImGuiComponents.IconButton($"##addplg", FontAwesomeIcon.Plus))
@@ -227,13 +201,10 @@ public class ProfileEditWindow : Window
 
     private void DrawAddPluginPopup()
     {
-        float scale = ImGuiHelpers.GlobalScale;
-        var size = new Vector2(400 * scale, 380 * scale);
+        var size = new Vector2(400, 380);
         string fullId = Locs.AddPlugin_Title + "###CPSAddPlugin_" + _instanceId;
-        // Tamaño fijo cada frame para evitar que la ventana se encoja
         ImGui.SetNextWindowSize(size, ImGuiCond.Always);
         ImGui.SetNextWindowSizeConstraints(size, size);
-        // OpenPopup y BeginPopup en el mismo nivel del ID stack; posición solo al abrir
         if (_addPluginModalOpen)
         {
             var pos = new Vector2(_addPluginAnchorPos.X, _addPluginAnchorPos.Y - 4);
@@ -253,15 +224,21 @@ public class ProfileEditWindow : Window
 
             string searchVal = _addPluginSearch;
             var installed = _profileBridge.GetInstalledPlugins()
-                .Where(p => !string.Equals(p.InternalName, _selfPluginInternalName, StringComparison.OrdinalIgnoreCase))
+                .Where(p => !string.Equals(p.InternalName, Plugin.PluginInterface.InternalName ?? string.Empty, StringComparison.OrdinalIgnoreCase))
                 .Where(p => !_profile.PluginInternalNames.Contains(p.InternalName))
+                .Select(p => 
+                {
+                    string dName = p.DisplayName;
+                    if (p.IsDev) dName += " (DEV)";
+                    return (InternalName: p.InternalName, DisplayName: dName);
+                })
                 .Where(p => string.IsNullOrWhiteSpace(searchVal) ||
                            p.DisplayName.Contains(searchVal, StringComparison.OrdinalIgnoreCase) ||
                            p.InternalName.Contains(searchVal, StringComparison.OrdinalIgnoreCase))
                 .OrderBy(p => p.DisplayName, StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
-            using (var child = ImRaii.Child("AddPluginList", new Vector2(-1, 260 * scale), true))
+            using (var child = ImRaii.Child("AddPluginList", new Vector2(-1, 260), true))
             {
                 if (child)
                 {
@@ -292,7 +269,6 @@ public class ProfileEditWindow : Window
         }
         else
         {
-            // Solo cerrar el flag si el popup ya había llegado a abrirse (evita que OpenPopup no llegue a mostrarse)
             if (_addPluginPopupWasOpen)
             {
                 _addPluginModalOpen = false;
@@ -303,13 +279,19 @@ public class ProfileEditWindow : Window
 
     private void DrawDeleteConfirmModal()
     {
-        if (!_deleteConfirmOpen) return;
-
         var center = ImGui.GetMainViewport().GetCenter();
         ImGui.SetNextWindowPos(center, ImGuiCond.Appearing, new Vector2(0.5f, 0.5f));
 
-        string popupId = "###CPSDeleteProfileModal_" + _instanceId;
-        if (ImGui.BeginPopupModal(Locs.DeleteConfirm_Title + popupId, ref _deleteConfirmOpen, ImGuiWindowFlags.AlwaysAutoResize))
+        string popupId = Locs.DeleteConfirm_Title + "###CPSDeleteProfileModal_" + _instanceId;
+        
+        if (_deleteConfirmOpen)
+        {
+             ImGui.OpenPopup(popupId);
+             _deleteConfirmOpen = false; // Lo reseteamos para no llamar a OpenPopup en cada frame
+        }
+
+        bool isOpen = true; // Para que la X cierre el modal si ImGui la provee
+        if (ImGui.BeginPopupModal(popupId, ref isOpen, ImGuiWindowFlags.AlwaysAutoResize))
         {
             string message = _profile.CharacterKeys.Count == 0
                 ? Locs.DeleteConfirm_MessageNoCharacters
@@ -319,8 +301,7 @@ public class ProfileEditWindow : Window
             if (_profile.CharacterKeys.Count > 0)
             {
                 ImGui.Text(Locs.DeleteConfirm_CharactersUsing);
-                float scale = ImGuiHelpers.GlobalScale;
-                using (var listChild = ImRaii.Child("DeleteConfirmChars", new Vector2(320 * scale, 120 * scale), true))
+                using (var listChild = ImRaii.Child("DeleteConfirmChars", new Vector2(320, 120), true))
                 {
                     if (listChild)
                     {
@@ -332,7 +313,6 @@ public class ProfileEditWindow : Window
             ImGui.Spacing();
             if (ImGui.Button(Locs.DeleteConfirm_Cancel, new Vector2(140, 0)))
             {
-                _deleteConfirmOpen = false;
                 ImGui.CloseCurrentPopup();
             }
             ImGui.SameLine();
@@ -341,14 +321,16 @@ public class ProfileEditWindow : Window
             {
                 _configuration.Profiles.Remove(_profile);
                 _configuration.Save();
-                _deleteConfirmOpen = false;
                 IsOpen = false;
                 ImGui.CloseCurrentPopup();
             }
             ImGui.PopStyleColor();
             ImGui.EndPopup();
         }
-        else
-            _deleteConfirmOpen = false;
+        else if (!isOpen)
+        {
+            // El usuario cerró con la 'X' o ESC
+            // Solo limpiar cosas si fuera necesario, el popup ya se está cerrando.
+        }
     }
 }

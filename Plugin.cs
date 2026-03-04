@@ -45,13 +45,13 @@ public sealed class Plugin : IDalamudPlugin
             Localization.LocalizationChanged += OnLocalizationChanged;
 
             _configuration = LoadConfiguration();
-            _profileBridge = new ProfileManagerBridge(PluginInterface, PluginLog);
+            _profileBridge = new ProfileManagerBridge(PluginLog);
 
             _windowSystem = new WindowSystem("CharacterProfileSwitch");
-            _configWindow = new ConfigWindow(_configuration, _profileBridge, PluginInterface, PluginLog, _windowSystem, PlayerState, ObjectTable);
+            _configWindow = new ConfigWindow(_configuration, _profileBridge, _windowSystem, PlayerState, ObjectTable);
             _windowSystem.AddWindow(_configWindow);
 
-            _welcomeWindow = new WelcomeWindow(_configuration, _configWindow, _profileBridge, PluginInterface, PluginLog);
+            _welcomeWindow = new WelcomeWindow(_configuration, _configWindow);
             _welcomeWindow.Closed += OnWelcomeClosed;
             _windowSystem.AddWindow(_welcomeWindow);
 
@@ -64,7 +64,7 @@ public sealed class Plugin : IDalamudPlugin
 
             CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
             {
-                HelpMessage = Locs.Command_HelpMessage
+                HelpMessage = "Opens Character Profile Switch settings."
             });
 
             ClientState.Login += OnLogin;
@@ -85,21 +85,22 @@ public sealed class Plugin : IDalamudPlugin
 
     private Configuration LoadConfiguration()
     {
-        var dbPath = CpsDatabase.GetDatabasePath(PluginInterface);
+        var configDir = PluginInterface.GetPluginConfigDirectory();
+        var dbPath = Path.Combine(configDir, "cps.db");
         var database = new CpsDatabase(dbPath);
         database.EnsureCreated();
-        database.TryMigrateFromJson(PluginInterface);
 
         var config = new Configuration();
-        config.Initialize(PluginInterface, database);
+        config.Initialize(database);
         database.Reload(config);
+        PluginLog.Info($"CPS DB: {dbPath} ({config.Profiles.Count} perfiles)");
         return config;
     }
 
     private void OnLogin()
     {
         _pendingProfileApply = true;
-        PluginLog.Debug("[CPS] Login detectado, esperando PlayerState.IsLoaded.");
+        PluginLog.Debug("Login detectado, esperando PlayerState.IsLoaded.");
     }
 
     private void OnFrameworkUpdate(IFramework framework)
@@ -110,10 +111,7 @@ public sealed class Plugin : IDalamudPlugin
         if (!PlayerState.IsLoaded)
             return;
 
-        var player = ObjectTable.LocalPlayer;
-        if (player == null)
-            return;
-
+        var player = ObjectTable.LocalPlayer!;
         _pendingProfileApply = false;
 
         var worldRow = player.HomeWorld.Value;
@@ -127,7 +125,8 @@ public sealed class Plugin : IDalamudPlugin
 
         try
         {
-            if (!_configuration.SeenCharacterKeys.Contains(key))
+            bool alreadySeen = _configuration.SeenCharacterKeys.Contains(key);
+            if (!alreadySeen)
             {
                 _configuration.SeenCharacterKeys.Add(key);
                 _configuration.Save();
@@ -141,7 +140,6 @@ public sealed class Plugin : IDalamudPlugin
                     matchingProfiles.Add(p);
             }
 
-            // Unión de plugins de todos los perfiles que tengan a este personaje (sin duplicados)
             var pluginsToApply = matchingProfiles
                 .SelectMany(p => p.PluginInternalNames ?? new List<string>())
                 .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -163,18 +161,16 @@ public sealed class Plugin : IDalamudPlugin
             }
 
             bool hasProfileWithContent = pluginsToApply.Count > 0;
-            if (!hasProfileWithContent && !_configuration.WelcomedCharacterKeys.Contains(key))
+            if (!hasProfileWithContent && !alreadySeen)
             {
                 _welcomeWindow?.SetCharacterKey(key);
                 _welcomeWindow!.IsOpen = true;
-                _configuration.WelcomedCharacterKeys.Add(key);
-                _configuration.Save();
             }
 
         }
         catch (Exception ex)
         {
-            PluginLog.Error(ex, "[CPS] Error al procesar login.");
+            PluginLog.Error(ex, "Error al procesar login.");
         }
     }
 

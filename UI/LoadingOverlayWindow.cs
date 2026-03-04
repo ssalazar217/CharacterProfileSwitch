@@ -5,9 +5,6 @@ using CharacterProfileSwitch;
 
 namespace CharacterProfileSwitch.UI;
 
-/// <summary>
-/// Overlay que muestra "Se están aplicando los plugins..." mientras se aplica el perfil. IsOpen se controla desde Plugin.
-/// </summary>
 public class LoadingOverlayWindow : Window
 {
     public LoadingOverlayWindow()
@@ -16,15 +13,7 @@ public class LoadingOverlayWindow : Window
             | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoBringToFrontOnFocus)
     {
         RespectCloseHotkey = false;
-    }
-
-    public override void PreDraw()
-    {
-        var viewport = ImGui.GetMainViewport();
-        Position = viewport.Pos;
-        Size = viewport.Size;
-        PositionCondition = ImGuiCond.Always;
-        SizeCondition = ImGuiCond.Always;
+        ForceMainWindow = true;
     }
 
     public override void Draw()
